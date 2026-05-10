@@ -1,0 +1,32 @@
+{
+  "name": "@tomoji/agent-comms",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Cross-agent communication skill — send, sessions, parallel, MCP",
+  "type": "module",
+  "main": "dist/cli.js",
+  "bin": {
+    "agent-comms": "bin/agent-comms"
+  },
+  "engines": {
+    "bun": ">=1.3.0"
+  },
+  "scripts": {
+    "cli": "bun run src/cli.ts",
+    "test": "bun test tests/",
+    "test:contracts": "bun test tests/contracts/",
+    "test:integration": "bun test tests/integration/",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "yaml": "^2.5.0",
+    "@iarna/toml": "^2.2.5",
+    "picocolors": "^1.1.0",
+    "commander": "^12.1.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.13",
+    "@types/node": "^20.0.0",
+    "typescript": "^5.5.0"
+  }
+}

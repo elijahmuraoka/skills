@@ -1,0 +1,86 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
+import { tmpdir, hostname } from "node:os";
+import { join } from "node:path";
+
+const BIN = join(import.meta.dir, "../../bin/agent-comms");
+const SOCK = "agent-comms-it-cont";
+const SESS = "ac-itc-1";
+
+let dir: string;
+let prevHome: string | undefined;
+let prevAcDir: string | undefined;
+
+function killAll(): void {
+  spawnSync("tmux", ["-L", SOCK, "kill-server"], { stdio: "ignore" });
+}
+
+// Seed Claude's idle-prompt marker into the cat pane so waitForReady passes
+// against the cat-based stand-in. See note in tmux-transport.test.ts.
+function seedReadyMarker(socket: string, sess: string): void {
+  spawnSync("tmux", ["-L", socket, "load-buffer", "-"], { input: "auto mode on\n", encoding: "utf8" });
+  spawnSync("tmux", ["-L", socket, "paste-buffer", "-p", "-t", `${sess}:`], { encoding: "utf8" });
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((res) => setTimeout(res, ms));
+}
+
+beforeAll(async () => {
+  killAll();
+  dir = mkdtempSync(join(tmpdir(), "ac-itc-"));
+  prevHome = process.env.HOME;
+  prevAcDir = process.env.AGENT_COMMS_STATE_DIR;
+  process.env.HOME = dir;
+  process.env.AGENT_COMMS_STATE_DIR = join(dir, ".agent-comms");
+  mkdirSync(join(dir, ".tomoji"));
+  writeFileSync(join(dir, ".tomoji", "sessions.json"), JSON.stringify({
+    version: 1, hostname: hostname(),
+    sessions: { [SESS]: {
+      name: SESS, repo: dir, task: "test",
+      host: hostname(),
+      created_at: new Date().toISOString(),
+      cmd: "cat",
+      tmux_session_id: null,
+    } },
+  }));
+  spawnSync("tmux", ["-L", SOCK, "new-session", "-d", "-s", SESS, "cat"], { stdio: "ignore" });
+  await sleep(200);
+  seedReadyMarker(SOCK, SESS);
+  await sleep(200);
+});
+
+afterAll(() => {
+  killAll();
+  rmSync(dir, { recursive: true, force: true });
+  if (prevHome !== undefined) process.env.HOME = prevHome;
+  else delete process.env.HOME;
+  if (prevAcDir !== undefined) process.env.AGENT_COMMS_STATE_DIR = prevAcDir;
+  else delete process.env.AGENT_COMMS_STATE_DIR;
+});
+
+function run(args: string[]) {
+  const r = spawnSync(BIN, args, {
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      HOME: dir,
+      AGENT_COMMS_STATE_DIR: join(dir, ".agent-comms"),
+      AGENT_COMMS_TMUX_SOCKET: SOCK,
+      AGENT_COMMS_FORCE_PASTE: "1",
+    },
+  });
+  return { code: r.status ?? 1, stdout: r.stdout, stderr: r.stderr };
+}
+
+describe.skipIf(spawnSync("tmux", ["-V"], { stdio: "ignore" }).status !== 0)("continue-session --name routes via tmux when live", () => {
+  test("paste against live cat pane echoes message back", () => {
+    const r = run(["continue-session", "--name", SESS, "--message", "round-trip-1", "--format", "json", "--timeout", "5"]);
+    expect(r.code).toBe(0);
+    const d = JSON.parse(r.stdout);
+    expect(d.status).toBe("ok");
+    expect(d.result.text).toContain("round-trip-1");
+    expect(d.result.transport).toBe("tmux");
+  });
+});

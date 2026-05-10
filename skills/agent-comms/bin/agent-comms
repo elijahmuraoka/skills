@@ -1,0 +1,17 @@
+#!/usr/bin/env sh
+# Bun-required entrypoint for agent-comms. Install Bun: curl -fsSL https://bun.sh/install | bash
+#
+# Resolve the script's real location even when invoked via a PATH symlink
+# (e.g., the one tomoji-toolkit installs at /opt/homebrew/bin/agent-comms).
+# Without symlink resolution, $0 is the symlink path and the relative
+# "../src/cli.ts" lookup ends up at /opt/homebrew/src/cli.ts and fails.
+SCRIPT="$0"
+while [ -L "$SCRIPT" ]; do
+  TARGET="$(readlink "$SCRIPT")"
+  case "$TARGET" in
+    /*) SCRIPT="$TARGET" ;;
+    *)  SCRIPT="$(dirname "$SCRIPT")/$TARGET" ;;
+  esac
+done
+SCRIPT_DIR="$(cd "$(dirname "$SCRIPT")" && pwd)"
+exec bun "$SCRIPT_DIR/../src/cli.ts" "$@"

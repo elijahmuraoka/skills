@@ -1,0 +1,120 @@
+# Agent Comms Registry
+# Location: ~/.agent-comms/registry.yaml
+# Copied from template on first `agent-comms setup` run.
+
+version: 1
+
+defaults:
+  max_response_bytes: 100000
+  timeout_s: 120
+  recursion_depth_limit: 3
+  max_parallel_concurrency: 4
+
+agents:
+  openclaw:
+    display_name: "OpenClaw"
+    description: "Orchestrator agent. Memory, crons, messaging, research."
+    transport: cli
+    command: "openclaw"
+    args: ["agent", "--agent", "main", "--json", "--timeout", "120"]
+    message_flag: "--message"
+    input_mode: flag
+    response_format: json
+    response_parser: openclaw
+    # cwd intentionally null. OpenClaw's CLI operates against ~/.openclaw/
+    # absolute paths, so the spawn cwd doesn't matter. Hardcoding any path
+    # here causes CWD_NOT_FOUND on installs that don't have that directory
+    # (verified — different teammates have different OpenClaw layouts).
+    cwd: null
+    auth_mode: gateway-local
+    auth_probe: "openclaw health"
+    version_probe: "openclaw --version"
+    resume_flag: "--session-id"
+    # OpenClaw's resolveSessionKeyForRequest treats `--agent <id>` as an
+    # explicit session key override that overrides --session-id-based
+    # persistence routing. When resuming, we drop the flag so the routed
+    # session (e.g. telegram topic 1028) gets its turns persisted to the
+    # correct transcript. New-session paths (start-session, send) keep
+    # --agent so OpenClaw can still find the right agent context.
+    resume_args_strip: ["--agent"]
+    ephemeral_flag: null
+    last_verified_version: null
+    last_verified_at: null
+    max_response_bytes: 100000
+    timeout_s: 120
+    available: null
+
+  claude:
+    display_name: "Claude Code"
+    description: "Coding agent. File editing, search, testing, git."
+    transport: cli
+    command: "claude"
+    args: ["-p", "--output-format", "json", "--no-session-persistence"]
+    message_flag: null
+    input_mode: positional
+    response_format: json
+    response_parser: claude
+    cwd: null
+    auth_mode: oauth
+    auth_probe: "claude auth status"
+    version_probe: "claude --version"
+    resume_flag: "--resume"
+    ephemeral_flag: "--no-session-persistence"
+    last_verified_version: null
+    last_verified_at: null
+    max_response_bytes: 100000
+    timeout_s: 120
+    available: null
+
+  codex:
+    display_name: "Codex"
+    description: "Coding agent. Shell exec, sandboxed file access."
+    transport: cli
+    command: "codex"
+    # --skip-git-repo-check required since codex 0.122; default cwd may not be a git repo
+    args: ["exec", "--json", "--skip-git-repo-check"]
+    message_flag: null
+    input_mode: stdin
+    response_format: jsonl
+    response_file_flag: "-o"
+    response_parser: codex
+    cwd: null
+    auth_mode: oauth
+    auth_probe: "codex --version"
+    version_probe: "codex --version"
+    resume_subcommand: "resume"
+    # Codex's `exec resume` filters sessions by current cwd by default. Adopted
+    # sessions started elsewhere need --all to disable that filter.
+    resume_extra_args: ["--all"]
+    ephemeral_flag: "--ephemeral"
+    env_override:
+      OPENAI_API_KEY: null
+    last_verified_version: null
+    last_verified_at: null
+    max_response_bytes: 100000
+    timeout_s: 120
+    available: null
+
+  cursor:
+    display_name: "Cursor"
+    description: "IDE-integrated coding agent."
+    transport: cli
+    command: "cursor-agent"
+    args: ["-p", "--output-format", "json"]
+    message_flag: null
+    input_mode: positional
+    response_format: json
+    response_parser: cursor
+    cwd: null
+    auth_mode: keychain
+    auth_probe: "cursor-agent --version"
+    version_probe: "cursor-agent --version"
+    resume_flag: "--resume"
+    ephemeral_flag: null
+    trust_mode: per-workspace
+    trust_flag: "--trust"
+    last_verified_version: null
+    last_verified_at: null
+    max_response_bytes: 100000
+    timeout_s: 180
+    available: null

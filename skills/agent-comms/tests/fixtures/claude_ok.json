@@ -1,0 +1,1 @@
+{"type":"result","subtype":"success","is_error":false,"duration_ms":2108,"num_turns":1,"result":"ok","stop_reason":"end_turn","session_id":"c1","total_cost_usd":0.1,"usage":{"input_tokens":1,"output_tokens":1},"modelUsage":{"claude-opus-4-6":{"inputTokens":1}}}

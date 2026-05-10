@@ -1,0 +1,1 @@
+{"runId":"a","status":"ok","summary":"completed","result":{"payloads":[{"text":"ok","mediaUrl":null}],"meta":{"durationMs":4344,"agentMeta":{"sessionId":"s1","provider":"openai-codex","model":"gpt-5.4","usage":{}}}}}
