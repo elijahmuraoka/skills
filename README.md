@@ -13,17 +13,14 @@ The repo covers two jobs:
 | --- | --- | --- |
 | [`agent-comms`](skills/agent-comms/) | You need one agent to ask, hand off work to, or check another agent. | Routes messages to registered, supported live tmux sessions through paste/capture. It can invoke an agent CLI when no live session fits. |
 | [`sessions`](skills/sessions/) | You have anonymous tmux panes, stale sessions, or need to launch an agent for a specific task. | Creates named sessions, records their repo and task, launches supported agents, and helps recover them after a restart. |
-| [`tmux`](skills/tmux/) | You need a few focused tmux helpers. | Provides small utilities for finding sessions and waiting for text. |
 
-## How the three skills work together
-
-`tmux` provides focused helpers for inspecting tmux sessions and waiting for terminal output.
+## How the two skills work together
 
 `sessions` creates and owns the named tmux session: its task, working repo, and lifecycle.
 
 `agent-comms` owns the message: it routes to a registered, supported live REPL, pastes in the request, waits for a stable response, and returns it. The running agent remains the only writer to its own conversation state.
 
-Use `tmux` for focused terminal helpers, `sessions` to start and organize work, and `agent-comms` when one running agent needs another running agent.
+Use `sessions` to start and organize work, and `agent-comms` when one running agent needs another running agent.
 
 ## Quick start
 
@@ -82,8 +79,7 @@ This repository is intended for public sharing. It should never include credenti
 ```text
 skills/
 ├── agent-comms/  # message live agent sessions
-├── sessions/     # create and manage named tmux sessions
-└── tmux/         # focused tmux helpers
+└── sessions/     # create and manage named tmux sessions
 ```
 
 ## Contributing
