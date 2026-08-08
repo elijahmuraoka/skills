@@ -5,7 +5,7 @@ import type { AgentPasteAdapter } from "../../src/agents/types.ts";
 
 describe("agent paste adapter registry", () => {
   it("exposes a stable list of registered adapter names", () => {
-    expect(listAdapterNames()).toEqual(["claude", "codex", "openclaw", "cursor"]);
+    expect(listAdapterNames()).toEqual(["claude", "hermes", "codex", "openclaw", "cursor"]);
   });
 
   it("returns null when no adapter detects the pane command", () => {

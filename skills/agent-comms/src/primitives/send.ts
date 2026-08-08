@@ -7,7 +7,7 @@ import { tryViaMcp } from '../transports/mcp.ts';
 import { makeError, exitCodeFor } from '../errors.ts';
 import { insertUsage, getSession } from '../state.ts';
 import { lookupTomojiSession } from '../tomoji_sessions.ts';
-import { hasSession, paneCommand } from '../tmux.ts';
+import { capturePane, hasSession, paneCommand } from '../tmux.ts';
 import { resolveTarget } from '../session_resolver.ts';
 import type { PrimitiveResult, NormalizedResponse, Registry } from '../types.ts';
 
@@ -43,6 +43,7 @@ async function sendByName(args: SendArgs, reg: Registry): Promise<{ code: number
     // pickAdapter resolves to the claude adapter; the integration suite uses
     // this to route paste against a stand-in pane (e.g., cat).
     paneCommand: forcePaste ? () => "claude" : (n) => paneCommand(n, { socket }),
+    paneSample: (n) => capturePane(n, { socket }),
     getAgentCommsSession: getSession,
   });
 

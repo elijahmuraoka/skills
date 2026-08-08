@@ -2,7 +2,7 @@
 
 Load this when you need exact CLI syntax, response parsing details, or troubleshooting for a specific agent.
 
-Last verified: 2026-05-03
+Last verified: 2026-05-14
 
 ## OpenClaw
 
@@ -20,9 +20,9 @@ openclaw agent --agent main --message "YOUR MESSAGE" --json --timeout 120
 **Session targeting:**
 - Fresh session: omit `--session-id`
 - Existing session: `--session-id <uuid>`
-- Specific agent: `--agent <id>` (e.g., main, lingling)
+- Specific agent: `--agent <id>` (e.g., main, agent-a)
 
-**Auth:** Local gateway needs no token. Remote: `--token <token>` or `--token-file <path>`.
+**Auth:** Local gateway needs no token. For remote access, use `--token-file <path>` so tokens never enter shell history.
 
 **Gotchas:**
 - Sessions pin models via `modelOverride`/`providerOverride` fields in sessions.json -- these override config defaults
@@ -94,6 +94,33 @@ echo "YOUR MESSAGE" | env -u OPENAI_API_KEY codex exec --json --ephemeral -o /tm
 
 ---
 
+## Hermes
+
+**Command:**
+```bash
+hermes chat -Q --max-turns 1 -q "YOUR MESSAGE"
+```
+
+**Response parsing (text):**
+- If stdout begins with `session_id: <id>`, use that id and return the remaining stdout as text.
+- Otherwise return trimmed stdout as text with `session_id: null`.
+- Stderr warnings do not fail the call when stdout contains a response.
+- Non-zero exit with empty stdout returns `EXEC_FAILED` and surfaces stderr.
+
+**Key flags:**
+- `chat`: one-shot chat entrypoint.
+- `-Q`: quiet/non-interactive output mode.
+- `--max-turns 1`: bound the turn.
+- `-q <message>`: pass the message as a flag argument.
+- `--resume <id>`: resume an existing Hermes session when one is available.
+
+**Auth:** Uses Hermes' local configuration and provider credentials. Verify with `hermes --version`.
+
+**Live tmux REPL via paste-buffer:**
+When a Hermes session is already running in tmux (for example via `tomoji sessions hermes <name>`), `agent-comms send --name <name>` routes through the paste-buffer transport. Hermes often reports `#{pane_current_command}` as `python3.11`; the adapter disambiguates by matching the Hermes welcome banner, response header, or status footer in `capture-pane` output.
+
+---
+
 ## Cursor
 
 `cursor-agent` is a Node-based CLI. Two transport modes are available depending on environment.
@@ -149,7 +176,7 @@ When a `cursor-agent` session is already running in a tmux pane (e.g. spawned vi
 ## Tmux paste/capture transport — adapter pattern
 
 When `agent-comms send --name <session>` or `continue-session --name <session>`
-resolves to a **live tmux session running one of the four supported agents**,
+resolves to a **live tmux session running one of the five supported agents**,
 the message is routed into the existing pane via tmux paste/capture rather
 than spawning a second agent process.
 
@@ -163,7 +190,7 @@ Each supported agent ships a default-exported `AgentPasteAdapter`:
 
 ```ts
 export interface AgentPasteAdapter {
-  name: "claude" | "codex" | "openclaw" | "cursor";
+  name: "claude" | "codex" | "hermes" | "openclaw" | "cursor";
   detect(paneCmd: string | null, captureSample: string): boolean;
   readyMarker: RegExp;
   doneStableMs: number;
@@ -175,10 +202,12 @@ export interface AgentPasteAdapter {
   adapter own the pane? `paneCmd` is `#{pane_current_command}`;
   `captureSample` is a snapshot of `capture-pane -p` output. The
   `captureSample` argument exists because codex / openclaw / cursor all
-  re-exec under `node` interactively, so `pane_current_command` alone can't
-  tell them apart — the adapter must match agent-specific banner text in
-  the capture (codex's `OpenAI Codex (v…)`, openclaw's `🦞 OpenClaw …` /
-  `local ready |`, cursor's `Cursor Agent v…` / `Composer N Fast`).
+  re-exec under `node` interactively and Hermes often runs through a
+  `python3.11` wrapper, so `pane_current_command` alone can't always tell
+  them apart — the adapter must match agent-specific banner text in the
+  capture (codex's `OpenAI Codex (v…)`, Hermes' `Welcome to Hermes Agent!`
+  or `╭─ ⚕ Hermes`, openclaw's `🦞 OpenClaw …` / `local ready |`,
+  cursor's `Cursor Agent v…` / `Composer N Fast`).
   Adapters that match a literal binary name (claude) may safely ignore
   `captureSample`.
 - `readyMarker` — regex matched against `capture-pane -p` output to detect
@@ -196,14 +225,15 @@ export interface AgentPasteAdapter {
 |---|---|---|---|
 | `claude.ts`   | literal `claude` OR version regex `/^\d+\.\d+(?:\.\d+)?$/`                  | `/(?:❯\|auto mode on)/`                                    | 3000 |
 | `codex.ts`    | literal `codex` OR (`node` AND capture has `OpenAI Codex (v…)`)             | `/(?:^›\s\|gpt-\d+\.\d+ high · )/m`                        | 5000 |
+| `hermes.ts`   | literal `hermes` OR (`python3.11` AND capture has Hermes banner/status)     | `/(?:^❯$\|⚕ gpt-[\w.]+.*⏲)/m`                             | 5000 |
 | `openclaw.ts` | (`node` AND capture has `🦞 OpenClaw …` or `local ready \|`)                | `/local ready \| idle/`                                    | 8000 |
 | `cursor.ts`   | (`node` AND capture has `Cursor Agent v…` or `Composer N Fast`)             | `/(?:→ Plan, search, build anything\|Composer \d+ Fast)/`  | 8000 |
 
 Detection precedence is the canonical order in `src/agents/registry.ts`:
-**claude → codex → openclaw → cursor**. Claude's literal/version detector is
-the most specific; the three node-based detectors require disjoint banner
-matches so order among them doesn't affect correctness, but is held stable
-by `CANONICAL_ORDER` regardless of import order.
+**claude → hermes → codex → openclaw → cursor**. Claude's literal/version
+detector is the most specific; wrapper-based detectors require disjoint
+banner matches, and `CANONICAL_ORDER` keeps iteration stable regardless of
+import order.
 
 ### Protocol
 
@@ -269,13 +299,13 @@ Reserved (defined in `errors.ts` but not yet emitted):
 ### Tests
 
 - **Adapter contract tests** (mocked, fast, run on every `bun test`):
-  `tests/contracts/{claude,codex,openclaw,cursor}-paste-adapter.test.ts`.
+  `tests/contracts/{claude,codex,hermes,openclaw,cursor}-paste-adapter.test.ts`.
   Each verifies `detect`, `readyMarker`, and `stripEcho` against canned
   capture samples. Also see `tests/contracts/agent-registry.test.ts` for
   iteration-order and double-registration guards.
 - **Live e2e per agent** (env-gated, real CLIs, real API calls):
-  `tests/integration/live-{claude,codex,openclaw,cursor}-paste.test.ts`.
-  Gated by `RUN_LIVE_AGENTS=<csv>` (e.g. `claude,codex,openclaw,cursor` or
+  `tests/integration/live-{claude,codex,hermes,openclaw,cursor}-paste.test.ts`.
+  Gated by `RUN_LIVE_AGENTS=<csv>` (e.g. `claude,codex,hermes,openclaw,cursor` or
   `*` / `all` for the full matrix). Default unset → all skipped.
 - **Adding a fifth agent:** drop a new adapter in `src/agents/<name>.ts`,
   add it to `CANONICAL_ORDER` in `src/agents/registry.ts`, side-effect

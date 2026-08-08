@@ -152,7 +152,7 @@ function makeName(routingKey: string, label: string | null, sessionId: string, t
  * Discover the set of openclaw agent slugs on this machine by listing
  * `~/.openclaw/agents/*` directories that contain a sessions.json. Used
  * when the caller hasn't pinned a specific slug and we want to adopt
- * across the whole multi-agent install (main + lingling + ryu + ...).
+ * across the whole multi-agent install (main + agent-a + agent-b + ...).
  */
 function listOpenclawAgentSlugs(): string[] {
   const root = join(home(), ".openclaw", "agents");
@@ -208,7 +208,7 @@ function discoverForSlug(agent: string, taken: Set<string>, skipCron: boolean): 
 
 /**
  * Discover openclaw sessions to adopt. By default, walks every agent slug
- * under ~/.openclaw/agents/ — multi-agent installs (main + lingling + ryu)
+ * under ~/.openclaw/agents/ — multi-agent installs (main + agent-a + agent-b)
  * all get adopted in one call. Pass `openclawAgent` to scope to a single
  * slug.
  */
@@ -221,7 +221,7 @@ export function discoverOpenclawSessions(opts: { openclawAgent?: string; takenNa
   // base, later slugs get suffixed) don't depend on filesystem ordering.
   // `main` is the canonical primary slug — pin it first so it always claims
   // the bare base name (e.g. `oc-main`) instead of losing to alphabetic
-  // sorting when other slugs like `lingling` are present.
+  // sorting when other slugs like `agent-a` are present.
   const sorted = [...slugs].sort((a, b) => {
     if (a === "main") return -1;
     if (b === "main") return 1;

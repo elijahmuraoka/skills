@@ -6,6 +6,7 @@
 // Codex/Cursor because all three may report a node-version command after
 // re-exec; Claude's detector is the most specific.
 import "./claude.ts";
+import "./hermes.ts";
 import "./codex.ts";
 import "./openclaw.ts";
 import "./cursor.ts";

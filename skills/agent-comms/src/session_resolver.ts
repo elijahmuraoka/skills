@@ -9,9 +9,10 @@ export interface ResolverDeps {
   paneCommand: (name: string) => string | null;
   /**
    * Returns a snapshot of the live pane's `capture-pane -p` output. Used by
-   * paste adapters to disambiguate `node` re-exec'd agents (codex/openclaw/
-   * cursor) by their banner text. Defaults to a real `capturePane` call;
-   * tests inject a stub so they don't need a tmux server.
+   * paste adapters to disambiguate wrapper-based agents (codex/openclaw/
+   * cursor via `node`, Hermes via `python3.11`) by their banner text.
+   * Defaults to a real `capturePane` call; tests inject a stub so they
+   * don't need a tmux server.
    */
   paneSample?: (name: string) => string;
   getAgentCommsSession: (name: string) => SessionRow | null;
@@ -27,9 +28,8 @@ export type ResolvedTarget =
 //
 // Order of preference:
 //   1. tmux-paste — tomoji-sessions has the name AND tmux session is live AND
-//      the pane command matches a registered AgentPasteAdapter (claude today;
-//      codex/openclaw/cursor as their adapters land). Pastes into the live
-//      REPL; no second process.
+//      the pane command + capture sample match a registered AgentPasteAdapter.
+//      Pastes into the live REPL; no second process.
 //   2. cli-resume — agent-comms state.db has an active session row. Use today's
 //      `<agent> --resume <id>` flow against the dormant conversation.
 //   3. ephemeral — caller supplied --agent. Spawn a fresh ephemeral process.

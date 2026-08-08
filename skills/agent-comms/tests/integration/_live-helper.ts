@@ -1,7 +1,9 @@
 import { spawnSync } from "node:child_process";
+import { tmuxCanCreateSession } from "../helpers/tmux-capability.ts";
 import { join } from "node:path";
 
 const SESSIONS_BIN = join(import.meta.dir, "../../../sessions/bin/sessions");
+export const SESSIONS_BIN_PATH = SESSIONS_BIN;
 
 /**
  * Returns true if the named agent should be skipped because RUN_LIVE_AGENTS
@@ -26,24 +28,24 @@ export function shouldSkip(agent: string): boolean {
 }
 
 export function tmuxAvailable(): boolean {
-  return spawnSync("tmux", ["-V"], { stdio: "ignore" }).status === 0;
+  return tmuxCanCreateSession({ socketPrefix: "agent-comms-live-probe" });
 }
 
 /**
  * Spawn a fresh live REPL for the given agent in a detached tmux session,
  * registered in ~/.tomoji/sessions.json (so the resolver finds it).
  *
- * After the sessions-skill multi-agent spawn coverage change, all four agents
+ * After the sessions-skill multi-agent spawn coverage change, all five agents
  * have working sessions-skill adapters that handle their respective spawn
- * quirks (openclaw `tui --local` entry, cursor workspace-trust prompt,
- * claude with `--remote-control` opt-in instead of default-on). This helper
- * is now uniform — no special-cases.
+ * quirks (openclaw `tui --local` entry, Hermes' Python wrapper, cursor
+ * workspace-trust prompt, claude with `--remote-control` opt-in instead of
+ * default-on).
  *
  * Throws on spawn failure. Caller is responsible for calling killLiveSession
  * during cleanup.
  */
 export function spawnLiveSession(
-  agent: "claude" | "codex" | "openclaw" | "cursor",
+  agent: "claude" | "codex" | "hermes" | "openclaw" | "cursor",
   name: string,
 ): void {
   const r = spawnSync(
@@ -55,6 +57,11 @@ export function spawnLiveSession(
     throw new Error(`failed to spawn ${agent} session: ${r.stderr || r.stdout}`);
   }
 
+  if (agent === "hermes") {
+    waitForPaneMarker(name, /Welcome to Hermes Agent!|╭─\s*⚕ Hermes|^❯$/m, 30_000);
+    return;
+  }
+
   // Per-agent boot wait — calibrated to probe-findings.md.
   const bootMs: Record<typeof agent, number> = {
     claude: 8000,
@@ -63,6 +70,15 @@ export function spawnLiveSession(
     cursor: 8000, // adapter handles trust prompt internally; 8s for prompt + post-trust startup
   };
   Bun.sleepSync(bootMs[agent]);
+}
+
+function waitForPaneMarker(name: string, marker: RegExp, timeoutMs: number): void {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    const r = spawnSync("tmux", ["capture-pane", "-pt", name], { encoding: "utf8" });
+    if (r.status === 0 && marker.test(r.stdout ?? "")) return;
+    Bun.sleepSync(500);
+  }
 }
 
 /**
@@ -89,6 +105,13 @@ export function killLiveSession(name: string): void {
  */
 export function countAgentProcesses(binaryName: string): number {
   const r = spawnSync("bash", ["-c", `pgrep -f '^${binaryName}' | wc -l`], {
+    encoding: "utf8",
+  });
+  return Number((r.stdout ?? "0").trim()) || 0;
+}
+
+export function countHermesProcesses(): number {
+  const r = spawnSync("bash", ["-c", `pgrep -f '/hermes-agent/venv/bin/hermes' | wc -l`], {
     encoding: "utf8",
   });
   return Number((r.stdout ?? "0").trim()) || 0;

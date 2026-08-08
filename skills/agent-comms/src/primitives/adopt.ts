@@ -5,6 +5,7 @@ import { discoverOpenclawSessions, type AdoptCandidate } from '../adopters/openc
 import { discoverClaudeSessions } from '../adopters/claude.js';
 import { discoverCodexSessions } from '../adopters/codex.js';
 import { discoverCursorSessions } from '../adopters/cursor.js';
+import { discoverHermesSessions } from '../adopters/hermes.js';
 import type { PrimitiveResult } from '../types.js';
 
 interface AdoptResult {
@@ -23,7 +24,8 @@ interface AdoptResult {
  * reach them by name.
  *
  * Supports: openclaw (sessions.json), claude (~/.claude/sessions/<pid>.json),
- * codex (~/.codex/session_index.jsonl), cursor (~/.cursor/chats/.../store.db).
+ * codex (~/.codex/session_index.jsonl), cursor (~/.cursor/chats/.../store.db),
+ * hermes (~/.hermes/state.db).
  */
 export async function handleAdoptSessions(args: { agent?: string; openclawAgent?: string }): Promise<{ code: number; payload: PrimitiveResult }> {
   const reg = loadRegistry();
@@ -49,7 +51,7 @@ export async function handleAdoptSessions(args: { agent?: string; openclawAgent?
     const ocReg = reg.agents.openclaw;
     if (ocReg) {
       // Omitting openclawAgent walks all slugs under ~/.openclaw/agents/
-      // (main + lingling + ryu + ...). Caller can pin to one slug if they
+      // (main + agent-a + agent-b + ...). Caller can pin to one slug if they
       // want isolation.
       const candidates = discoverOpenclawSessions({
         openclawAgent: args.openclawAgent,
@@ -83,6 +85,15 @@ export async function handleAdoptSessions(args: { agent?: string; openclawAgent?
     if (cursorReg) {
       const candidates = discoverCursorSessions({ takenNames: taken });
       const r = adoptInto("cursor", cursorReg.cwd, candidates);
+      results.push(r);
+    }
+  }
+
+  if (!filter || filter === "hermes") {
+    const hermesReg = reg.agents.hermes;
+    if (hermesReg) {
+      const candidates = discoverHermesSessions({ takenNames: taken });
+      const r = adoptInto("hermes", hermesReg.cwd, candidates);
       results.push(r);
     }
   }

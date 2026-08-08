@@ -5,6 +5,7 @@ import { makeError } from '../errors.js';
 import * as openclawParser from '../parsers/openclaw.js';
 import * as claudeParser from '../parsers/claude.js';
 import * as codexParser from '../parsers/codex.js';
+import * as hermesParser from '../parsers/hermes.js';
 import * as cursorParser from '../parsers/cursor.js';
 import type { AgentConfig, NormalizedResponse } from '../types.js';
 
@@ -27,6 +28,7 @@ const parsers = {
   openclaw: openclawParser,
   claude: claudeParser,
   codex: codexParser,
+  hermes: hermesParser,
   cursor: cursorParser,
 } as const;
 

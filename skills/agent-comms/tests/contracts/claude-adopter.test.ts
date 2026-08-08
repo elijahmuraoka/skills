@@ -42,7 +42,7 @@ test("returns empty when ~/.claude/projects is missing", () => {
 });
 
 test("adopts each .jsonl in projects/<slug>/", () => {
-  seed("-Users-example-repos-tomoji-toolkit", [
+  seed("-Users-bob-repos-tomoji-toolkit", [
     { id: "475e9230-b91f-41a9-aa70-80955d0c2ca8", firstMsg: "fix the failing test", cwd: "/Users/example/repos/tomoji-toolkit" },
   ]);
   const got = discoverClaudeSessions();
@@ -54,7 +54,7 @@ test("adopts each .jsonl in projects/<slug>/", () => {
 });
 
 test("derives a project label from the path slug when no first user text is found", () => {
-  seed("-Users-example-repos-tomoji-toolkit", [
+  seed("-Users-bob-repos-tomoji-toolkit", [
     { id: "abc12345-f1a2-431b-8654-556a8a98bac3", cwd: "/Users/example/repos/tomoji-toolkit" },
   ]);
   const got = discoverClaudeSessions();
@@ -85,14 +85,14 @@ test("dedupes by sessionId across projects", () => {
 });
 
 test("respects pre-taken names by appending sessionId suffix", () => {
-  seed("-Users-example", [{ id: "abc12345-1111-2222-3333-444455556666", firstMsg: "shared text", cwd: "/Users/example" }]);
+  seed("-Users-bob", [{ id: "abc12345-1111-2222-3333-444455556666", firstMsg: "shared text", cwd: "/Users/example" }]);
   const got = discoverClaudeSessions({ takenNames: new Set(["cc-shared-text"]) });
   expect(got[0].name).toBe("cc-shared-text-abc12345");
 });
 
 test("skips sessions with no cwd in transcript (would fail to resume)", () => {
   // No cwd field provided in seed
-  seed("-Users-example-repos-tomoji-toolkit", [
+  seed("-Users-bob-repos-tomoji-toolkit", [
     { id: "abc12345-1111-2222-3333-444455556666", firstMsg: "no cwd here" },  // cwd undefined
   ]);
   const got = discoverClaudeSessions();

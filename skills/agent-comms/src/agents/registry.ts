@@ -12,6 +12,7 @@ import type { AgentPasteAdapter } from "./types.ts";
 // stable but doesn't affect correctness.
 const CANONICAL_ORDER: AgentPasteAdapter["name"][] = [
   "claude",
+  "hermes",
   "codex",
   "openclaw",
   "cursor",

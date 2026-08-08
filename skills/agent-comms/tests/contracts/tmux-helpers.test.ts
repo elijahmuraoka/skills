@@ -1,21 +1,23 @@
 import { describe, expect, test, beforeAll, afterAll } from "bun:test";
 import { spawnSync } from "node:child_process";
+import { tmuxCanCreateSession } from "../helpers/tmux-capability.ts";
 import {
-  tmuxAvailable, hasSession, paneCommand,
+  hasSession, paneCommand,
   loadBuffer, pasteBuffer, sendKeys, capturePane,
 } from "../../src/tmux.ts";
 
 const SOCK = "agent-comms-test-helpers";
 const SESS = "ac-helpers-1";
+const HAS_TMUX = tmuxCanCreateSession({ socketPrefix: SOCK });
 
 function killAll(): void {
   spawnSync("tmux", ["-L", SOCK, "kill-server"], { stdio: "ignore" });
 }
 
-beforeAll(() => { killAll(); });
-afterAll(() => { killAll(); });
+beforeAll(() => { if (HAS_TMUX) killAll(); });
+afterAll(() => { if (HAS_TMUX) killAll(); });
 
-describe.skipIf(!tmuxAvailable())("tmux helpers", () => {
+describe.skipIf(!HAS_TMUX)("tmux helpers", () => {
   test("hasSession returns false for missing session", () => {
     expect(hasSession(SESS, { socket: SOCK })).toBe(false);
   });

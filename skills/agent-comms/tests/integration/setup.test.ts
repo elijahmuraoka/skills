@@ -13,10 +13,11 @@ function run(args: string[]) {
 // setup runs discover+health(deep)+test across every agent in the registry and
 // asserts overall status:"ok". Any single missing agent (failed install/auth/
 // contract probe) flips the result to partial/error, so this test only runs
-// when ALL four agents are explicitly opted-in.
+// when ALL five agents are explicitly opted-in.
 const SETUP_SKIP =
   shouldSkip("claude") ||
   shouldSkip("codex") ||
+  shouldSkip("hermes") ||
   shouldSkip("openclaw") ||
   shouldSkip("cursor");
 

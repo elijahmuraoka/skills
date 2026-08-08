@@ -166,11 +166,11 @@ test("returns empty on malformed sessions.json", () => {
 });
 
 test("walks all openclaw agent slugs by default (multi-agent install)", () => {
-  // Real-world: ~/.openclaw/agents/{main,lingling,ryu,...} — adopt-sessions
+  // Example: ~/.openclaw/agents/{main,agent-a,agent-b,...} — adopt-sessions
   // without --openclaw-agent should pick up all of them, not just "main".
   rmSync(join(FAKE_HOME, ".openclaw"), { recursive: true, force: true });
 
-  for (const slug of ["main", "lingling", "ryu"]) {
+  for (const slug of ["main", "agent-a", "agent-b"]) {
     const dir = join(FAKE_HOME, ".openclaw", "agents", slug, "sessions");
     mkdirSync(dir, { recursive: true });
     writeFileSync(
@@ -183,20 +183,20 @@ test("walks all openclaw agent slugs by default (multi-agent install)", () => {
 
   const got = discoverOpenclawSessions();
   const ids = got.map((c) => c.session_id).sort();
-  expect(ids).toEqual(["uuid-lingling", "uuid-main", "uuid-ryu"]);
+  expect(ids).toEqual(["uuid-agent-a", "uuid-agent-b", "uuid-main"]);
 
   // The "main" slug is pinned first (canonical primary), so it claims the
-  // bare base name "oc-main"; lingling/ryu sort alphabetically after main
+  // bare base name "oc-main"; agent-a/agent-b sort alphabetically after main
   // and get suffixed when their routing-derived name also resolves to "oc-main".
-  const lingling = got.find((c) => c.session_id === "uuid-lingling");
-  expect(lingling?.routing_key).toBe("agent:lingling:main");
+  const agentA = got.find((c) => c.session_id === "uuid-agent-a");
+  expect(agentA?.routing_key).toBe("agent:agent-a:main");
 });
 
 test("main slug is pinned first regardless of alphabetic ordering", () => {
-  // Prevents the regression where lingling (sorts before main alphabetically)
+  // Prevents the regression where agent-a (sorts before main alphabetically)
   // would claim "oc-main" before the actual main agent could.
   rmSync(join(FAKE_HOME, ".openclaw"), { recursive: true, force: true });
-  for (const slug of ["lingling", "main", "alpha"]) {
+  for (const slug of ["agent-a", "main", "alpha"]) {
     const dir = join(FAKE_HOME, ".openclaw", "agents", slug, "sessions");
     mkdirSync(dir, { recursive: true });
     writeFileSync(
@@ -208,7 +208,7 @@ test("main slug is pinned first regardless of alphabetic ordering", () => {
   }
   const got = discoverOpenclawSessions();
   const main = got.find((c) => c.session_id === "uuid-main");
-  expect(main?.name).toBe("oc-main"); // main wins, not alpha or lingling
+  expect(main?.name).toBe("oc-main"); // main wins, not alpha or agent-a
 });
 
 test("ignores hostile slug entries that aren't a-zA-Z0-9_- (no path traversal)", () => {
@@ -239,7 +239,7 @@ test("ignores hostile slug entries that aren't a-zA-Z0-9_- (no path traversal)",
 
 test("explicit openclawAgent still scopes to a single slug", () => {
   rmSync(join(FAKE_HOME, ".openclaw"), { recursive: true, force: true });
-  for (const slug of ["main", "lingling"]) {
+  for (const slug of ["main", "agent-a"]) {
     const dir = join(FAKE_HOME, ".openclaw", "agents", slug, "sessions");
     mkdirSync(dir, { recursive: true });
     writeFileSync(
@@ -250,7 +250,7 @@ test("explicit openclawAgent still scopes to a single slug", () => {
     );
   }
 
-  const got = discoverOpenclawSessions({ openclawAgent: "lingling" });
+  const got = discoverOpenclawSessions({ openclawAgent: "agent-a" });
   expect(got).toHaveLength(1);
-  expect(got[0].session_id).toBe("uuid-lingling");
+  expect(got[0].session_id).toBe("uuid-agent-a");
 });

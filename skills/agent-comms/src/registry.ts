@@ -68,6 +68,25 @@ function releaseLock(fd: number): void {
   try { unlinkSync(lockPath); } catch {}
 }
 
+function readTemplateRegistry(): Registry {
+  return YAML.parse(readFileSync(TEMPLATE_REGISTRY_PATH, "utf8")) as Registry;
+}
+
+function mergeMissingTemplateAgents(registry: Registry): { registry: Registry; changed: boolean } {
+  const template = readTemplateRegistry();
+  let changed = false;
+  const agents = { ...(registry.agents ?? {}) };
+
+  for (const [name, config] of Object.entries(template.agents ?? {})) {
+    if (agents[name]) continue;
+    agents[name] = config;
+    changed = true;
+  }
+
+  if (!changed) return { registry, changed: false };
+  return { registry: { ...registry, agents }, changed: true };
+}
+
 function readRegistryFromDisk(): Registry {
   ensureStateDir();
   const path = registryPath();
@@ -75,7 +94,11 @@ function readRegistryFromDisk(): Registry {
     const template = readFileSync(TEMPLATE_REGISTRY_PATH, "utf8");
     writeFileSync(path, template);
   }
-  return YAML.parse(readFileSync(path, "utf8")) as Registry;
+
+  const parsed = YAML.parse(readFileSync(path, "utf8")) as Registry;
+  const { registry, changed } = mergeMissingTemplateAgents(parsed);
+  if (changed) writeRegistryToDisk(registry);
+  return registry;
 }
 
 function writeRegistryToDisk(data: Registry): void {

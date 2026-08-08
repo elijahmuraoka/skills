@@ -101,10 +101,10 @@ test("read-transcript returns turns from a claude project transcript", async () 
     [
       "cc-some-session", "claude", sid, "/Users/example/repos/tomoji-toolkit",
       Date.now(), Date.now(), "active", 0, null,
-      JSON.stringify({ source: "adopted", routing_key: `claude:project:-Users-example-repos-tomoji-toolkit:session:${sid}` }),
+      JSON.stringify({ source: "adopted", routing_key: `claude:project:-Users-bob-repos-tomoji-toolkit:session:${sid}` }),
     ],
   );
-  seedClaudeProjectTranscript("-Users-example-repos-tomoji-toolkit", sid, [
+  seedClaudeProjectTranscript("-Users-bob-repos-tomoji-toolkit", sid, [
     { role: "user", text: "hello claude" },
     { role: "assistant", text: "hi" },
   ]);
@@ -218,32 +218,32 @@ test("read-transcript respects --tail size", async () => {
 });
 
 test("read-transcript resolves openclaw multi-agent slug from routing_key", async () => {
-  // Multi-agent OpenClaw is real (lingling, ryu, etc. live alongside main).
+  // Multi-agent OpenClaw is real (agent-a, agent-b, etc. live alongside main).
   // routing_key second segment encodes the slug; we should locate transcripts
   // under ~/.openclaw/agents/<slug>/sessions/, not always "main".
-  const sid = "lingling-multi-agent-test-sid";
+  const sid = "agent-a-multi-agent-test-sid";
   db().run(
     `INSERT INTO sessions (name, agent, session_id, cwd, created_at, last_used_at, state, depth, parent_session, metadata_json)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
-      "oc-lingling-tg-5", "openclaw", sid, "/", Date.now(), Date.now(), "active", 0, null,
-      JSON.stringify({ source: "adopted", routing_key: "agent:lingling:telegram:group:-100:topic:5" }),
+      "oc-agent-a-tg-5", "openclaw", sid, "/", Date.now(), Date.now(), "active", 0, null,
+      JSON.stringify({ source: "adopted", routing_key: "agent:agent-a:telegram:group:-100:topic:5" }),
     ],
   );
-  const dir = join(FAKE_HOME, ".openclaw", "agents", "lingling", "sessions");
+  const dir = join(FAKE_HOME, ".openclaw", "agents", "agent-a", "sessions");
   mkdirSync(dir, { recursive: true });
   writeFileSync(
     join(dir, `${sid}-topic-5.jsonl`),
-    JSON.stringify({ message: { role: "user", content: "hi lingling" } }) + "\n" +
+    JSON.stringify({ message: { role: "user", content: "hi agent-a" } }) + "\n" +
     JSON.stringify({ message: { role: "assistant", content: "hi back" } }) + "\n",
   );
 
-  const r = await handleReadTranscript({ name: "oc-lingling-tg-5" });
+  const r = await handleReadTranscript({ name: "oc-agent-a-tg-5" });
   expect(r.code).toBe(0);
   expect(r.payload.status).toBe("ok");
   const result = r.payload.result as { count: number; turns: TranscriptTurn[]; transcript_path: string };
   expect(result.count).toBe(2);
-  expect(result.transcript_path).toContain("/agents/lingling/sessions/");
+  expect(result.transcript_path).toContain("/agents/agent-a/sessions/");
 });
 
 test("read-transcript rejects path-traversal slug in routing_key", async () => {

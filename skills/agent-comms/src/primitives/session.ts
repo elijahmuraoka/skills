@@ -5,7 +5,7 @@ import { runViaCli } from '../transports/cli.ts';
 import { runViaTmux } from '../transports/tmux.ts';
 import { tildeExpand } from '../subprocess.ts';
 import { lookupTomojiSession } from '../tomoji_sessions.ts';
-import { hasSession, paneCommand } from '../tmux.ts';
+import { capturePane, hasSession, paneCommand } from '../tmux.ts';
 import { resolveTarget } from '../session_resolver.ts';
 import { makeError, exitCodeFor } from '../errors.ts';
 import {
@@ -93,6 +93,7 @@ export async function handleContinue(args: { name: string; message: string; time
     lookupTomoji: lookupTomojiSession,
     hasTmuxSession: (n) => hasSession(n, { socket }),
     paneCommand: forcePaste ? () => "claude" : (n) => paneCommand(n, { socket }),
+    paneSample: (n) => capturePane(n, { socket }),
     getAgentCommsSession: getSession,
   });
 

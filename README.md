@@ -4,7 +4,8 @@ Reusable AI-agent skills intended to be safe for public sharing.
 
 ## Included
 
-- `skills/agent-comms` — lightweight CLI + skill docs for coordinating agent sessions through tmux/paste-style transports.
+- `skills/agent-comms` — CLI + skill docs for coordinating live Claude Code, Codex, Hermes, OpenClaw, and Cursor sessions through tmux/paste-style transports.
+- `skills/sessions` — named tmux session manager with a persistent registry, agent-aware launchers, recovery, and health checks.
 - `skills/tmux` — small tmux helper skill and scripts for finding sessions and waiting on text.
 
 ## Install
@@ -16,6 +17,7 @@ Examples:
 ```bash
 mkdir -p ~/.agents/skills
 cp -R skills/agent-comms ~/.agents/skills/agent-comms
+cp -R skills/sessions ~/.agents/skills/sessions
 cp -R skills/tmux ~/.agents/skills/tmux
 ```
 

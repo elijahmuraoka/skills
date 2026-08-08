@@ -13,7 +13,7 @@ export interface AgentConfig {
   message_flag?: string | null;
   input_mode: InputMode;
   response_format: ResponseFormat;
-  response_parser: "openclaw" | "claude" | "codex" | "cursor";
+  response_parser: "openclaw" | "claude" | "codex" | "hermes" | "cursor";
   response_file_flag?: string | null;
   cwd?: string | null;
   auth_mode: string;

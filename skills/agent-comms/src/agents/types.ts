@@ -1,6 +1,6 @@
 export interface AgentPasteAdapter {
   /** Stable identifier; matches the agent name across the toolkit. */
-  name: "claude" | "codex" | "openclaw" | "cursor";
+  name: "claude" | "codex" | "hermes" | "openclaw" | "cursor";
 
   /**
    * Decide whether this adapter handles a tmux pane.

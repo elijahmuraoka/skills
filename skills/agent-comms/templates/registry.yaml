@@ -95,6 +95,28 @@ agents:
     timeout_s: 120
     available: null
 
+  hermes:
+    display_name: "Hermes"
+    description: "Hermes agent CLI. Multi-turn coding and operational agent."
+    transport: cli
+    command: "hermes"
+    args: ["chat", "-Q", "--max-turns", "1"]
+    message_flag: "-q"
+    input_mode: flag
+    response_format: text
+    response_parser: hermes
+    cwd: null
+    auth_mode: local-config
+    auth_probe: "hermes --version"
+    version_probe: "hermes --version"
+    resume_flag: "--resume"
+    ephemeral_flag: null
+    last_verified_version: null
+    last_verified_at: null
+    max_response_bytes: 100000
+    timeout_s: 120
+    available: null
+
   cursor:
     display_name: "Cursor"
     description: "IDE-integrated coding agent."
