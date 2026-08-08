@@ -1,0 +1,18 @@
+{
+  "name": "@tomoji/sessions",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Named tmux session manager — runnable standalone or hosted by tomoji-toolkit",
+  "type": "module",
+  "bin": {
+    "tomoji-sessions": "bin/sessions"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "commander": "^14.0.0",
+    "kleur": "^4.1.5",
+    "prompts": "^2.4.2"
+  }
+}

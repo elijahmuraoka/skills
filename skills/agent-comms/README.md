@@ -1,15 +1,17 @@
 # agent-comms
 
-Send messages to other AI agents (OpenClaw, Claude Code, Codex, Cursor) and get structured responses. Works from any agent with shell exec capability.
+Send messages to other AI agents (OpenClaw, Claude Code, Codex, Hermes, Cursor) and get structured responses. Works from any agent with shell exec capability.
 
 ## Install
 
-Copy this folder into your agent skill directory, then run the first-time setup command. Requires Bun/Node for the CLI wrapper.
+This public source release runs standalone with Bun. From a checkout of this repository:
 
 ```bash
-mkdir -p ~/.agents/skills
-cp -R skills/agent-comms ~/.agents/skills/agent-comms
+cd skills/agent-comms
+bun install
 ```
+
+If your agent does not load skills directly from this repository, copy this directory into its skills location.
 
 First-time setup:
 
@@ -17,7 +19,7 @@ First-time setup:
 ~/.claude/skills/agent-comms/bin/agent-comms setup
 ```
 
-This discovers installed agents, runs health checks, smoke-tests round-trips, and reports green/red. MCP is opt-in — run `agent-comms setup-mcp` separately if you want native tool integration.
+This discovers installed agents, runs health checks, and can run real smoke-test prompts. Run it only with explicit approval because available agent CLIs may consume API or subscription usage. MCP is opt-in — run `agent-comms setup-mcp` separately if you want native tool integration.
 
 ## Common Commands
 
@@ -26,6 +28,7 @@ This discovers installed agents, runs health checks, smoke-tests round-trips, an
 | `bin/agent-comms send --agent openclaw --message "..."` | Send a message to OpenClaw |
 | `bin/agent-comms send --agent claude --message "..."` | Send a message to Claude Code |
 | `bin/agent-comms send --agent codex --message "..."` | Send a message to Codex |
+| `bin/agent-comms send --agent hermes --message "..."` | Send a message to Hermes |
 | `bin/agent-comms send-parallel --agents all --message "..."` | Broadcast to all available agents |
 | `bin/agent-comms health` | Quick health check for all registered agents |
 | `bin/agent-comms list-sessions` | List active sessions |

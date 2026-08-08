@@ -26,54 +26,40 @@ test("send-parallel with empty agents returns NO_AGENTS", () => {
 });
 
 test("send-parallel --agents all expands to every configured agent", () => {
-  // Synthesize an isolated registry with two known-fake agents, so we don't
-  // depend on the user's real registry shape and don't actually invoke any
-  // real agent CLIs (the command paths point at /bin/false).
+  // Synthesize an isolated registry that includes the template agent keys plus
+  // two known-fake extras. loadRegistry() migrates missing template agents into
+  // existing registries, so every configured command points at /bin/false to
+  // keep this test isolated from real local agent CLIs.
   const stateDir = mkdtempSync(join(tmpdir(), "agent-comms-all-test-"));
   mkdirSync(stateDir, { recursive: true });
+  const configuredAgents = ["openclaw", "claude", "codex", "hermes", "cursor", "fakeA", "fakeB"];
+  const agentYaml = configuredAgents.map((name) => `  ${name}:
+    display_name: "${name}"
+    description: "fixture"
+    transport: cli
+    command: "/bin/false"
+    args: []
+    message_flag: "--message"
+    input_mode: flag
+    response_format: json
+    response_parser: openclaw
+    cwd: null
+    auth_mode: gateway-local
+    auth_probe: "/bin/true"
+    version_probe: "/bin/true"
+    max_response_bytes: 100000
+    timeout_s: 1
+    available: null`).join("\n");
   writeFileSync(
     join(stateDir, "registry.yaml"),
     `version: 1
 defaults:
   max_response_bytes: 100000
-  timeout_s: 5
+  timeout_s: 1
   recursion_depth_limit: 3
-  max_parallel_concurrency: 4
+  max_parallel_concurrency: 8
 agents:
-  fakeA:
-    display_name: "Fake A"
-    description: "fixture"
-    transport: cli
-    command: "/bin/false"
-    args: []
-    message_flag: "--message"
-    input_mode: flag
-    response_format: json
-    response_parser: openclaw
-    cwd: null
-    auth_mode: gateway-local
-    auth_probe: "/bin/true"
-    version_probe: "/bin/true"
-    max_response_bytes: 100000
-    timeout_s: 5
-    available: null
-  fakeB:
-    display_name: "Fake B"
-    description: "fixture"
-    transport: cli
-    command: "/bin/false"
-    args: []
-    message_flag: "--message"
-    input_mode: flag
-    response_format: json
-    response_parser: openclaw
-    cwd: null
-    auth_mode: gateway-local
-    auth_probe: "/bin/true"
-    version_probe: "/bin/true"
-    max_response_bytes: 100000
-    timeout_s: 5
-    available: null
+${agentYaml}
 `,
   );
 
@@ -83,8 +69,8 @@ agents:
   );
   const d = JSON.parse(r.stdout);
   expect(d.primitive).toBe("send-parallel");
-  // Both fake agents should have been attempted (count=2, not 1 for literal "all").
-  expect(d.result.count).toBe(2);
+  // Every configured agent should be attempted (not one literal "all" token).
+  expect(d.result.count).toBe(configuredAgents.length);
   const agentNames = (d.result.responses as Array<{ agent: string }>).map((x) => x.agent).sort();
-  expect(agentNames).toEqual(["fakeA", "fakeB"]);
+  expect(agentNames).toEqual([...configuredAgents].sort());
 });

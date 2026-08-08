@@ -3,10 +3,13 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir, hostname } from "node:os";
 import { join } from "node:path";
+import { capturePane } from "../../src/tmux.ts";
+import { tmuxCanCreateSession } from "../helpers/tmux-capability.ts";
 
 const BIN = join(import.meta.dir, "../../bin/agent-comms");
 const SOCK = "agent-comms-it-cont";
 const SESS = "ac-itc-1";
+const HAS_TMUX = tmuxCanCreateSession({ socketPrefix: SOCK });
 
 let dir: string;
 let prevHome: string | undefined;
@@ -28,6 +31,7 @@ function sleep(ms: number): Promise<void> {
 }
 
 beforeAll(async () => {
+  if (!HAS_TMUX) return;
   killAll();
   dir = mkdtempSync(join(tmpdir(), "ac-itc-"));
   prevHome = process.env.HOME;
@@ -52,6 +56,7 @@ beforeAll(async () => {
 });
 
 afterAll(() => {
+  if (!HAS_TMUX) return;
   killAll();
   rmSync(dir, { recursive: true, force: true });
   if (prevHome !== undefined) process.env.HOME = prevHome;
@@ -74,13 +79,16 @@ function run(args: string[]) {
   return { code: r.status ?? 1, stdout: r.stdout, stderr: r.stderr };
 }
 
-describe.skipIf(spawnSync("tmux", ["-V"], { stdio: "ignore" }).status !== 0)("continue-session --name routes via tmux when live", () => {
-  test("paste against live cat pane echoes message back", () => {
+describe.skipIf(!HAS_TMUX)("continue-session --name routes via tmux when live", () => {
+  test("paste against live cat pane delivers the message through tmux", () => {
     const r = run(["continue-session", "--name", SESS, "--message", "round-trip-1", "--format", "json", "--timeout", "5"]);
     expect(r.code).toBe(0);
     const d = JSON.parse(r.stdout);
     expect(d.status).toBe("ok");
-    expect(d.result.text).toContain("round-trip-1");
+    const pane = capturePane(SESS, { socket: SOCK });
+    expect(pane).toContain("round-trip-1");
+    expect(pane).toContain("AGENT_COMMS_DEPTH=");
+    expect(String(d.result.text ?? "")).not.toContain("AGENT_COMMS_PASTE_PROTOCOL_V1");
     expect(d.result.transport).toBe("tmux");
   });
 });

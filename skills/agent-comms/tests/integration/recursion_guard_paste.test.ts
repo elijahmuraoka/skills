@@ -7,47 +7,29 @@
 //   in handleSend/handleParallel/handleSession refuses to call when current
 //   depth >= limit (default 3 from templates/registry.yaml).
 //
-// PR #84 added the paste-buffer transport (src/transports/tmux.ts). That
-// transport DOES NOT include the depth counter in any way — it pastes the
-// message text into a live REPL whose process has its own (unrelated) env.
+// The paste-buffer transport crosses a live REPL/tmux boundary, so the source
+// process env cannot propagate directly. It carries recursion metadata as a
+// small protocol prelude in the pasted text and instructs the destination live
+// agent to set/export that value if it invokes agent-comms again.
 //
-// Two facts these tests pin:
-//
-//   1) (passing — desired) The source-side guard still fires when an
-//      agent-comms invocation that would route via tmux-paste is called
-//      with AGENT_COMMS_DEPTH already at the limit. The check happens
-//      BEFORE route resolution, so the paste-buffer path doesn't
-//      accidentally bypass it for the calling process.
-//
-//   2) (passing — DOCUMENTS A GAP) The depth counter does NOT cross the
-//      paste-buffer boundary. If the destination agent (running in the
-//      live REPL) issues its own `agent-comms send --name <source>` reply
-//      call, that fresh process invocation starts at depth=0 — the source
-//      process's depth is invisible to it because tmux paste-buffer
-//      delivers only the raw message text. The only protection against
-//      runaway A↔B ping-pong loops via paste-buffer today is humans
-//      noticing or tmux session liveness.
-//
-// See STATUS.md (B3 entry) for the gap analysis and proposed fix shape:
-// inject AGENT_COMMS_DEPTH as a magic prelude string in the paste content,
-// have each adapter strip-and-propagate. That's a protocol change touching
-// every adapter and is non-trivial; deferred. Until then this test is the
-// canary — if someone "fixes" this by changing the source-side check OR
-// by adding paste-content propagation, BOTH sub-tests below should be
-// updated together.
-//
-// TODO(recursion-guard-paste): see STATUS.md — depth counter does not
-// propagate through the paste-buffer transport. Fix is non-trivial.
+// These tests pin both sides of the invariant:
+//   1) the source-side guard still fires before route resolution at the limit;
+//   2) below-limit paste calls include AGENT_COMMS_DEPTH=<current+1> metadata
+//      while preserving the original user message after the prelude.
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir, hostname } from "node:os";
 import { join } from "node:path";
+import { DEPTH_ENV } from "../../src/depth.ts";
+import { PASTE_PROTOCOL_SENTINEL } from "../../src/transports/paste-protocol.ts";
+import { tmuxCanCreateSession } from "../helpers/tmux-capability.ts";
 
 const BIN = join(import.meta.dir, "../../bin/agent-comms");
 const SOCK = "agent-comms-it-rgp";
 const SESS = "ac-itrgp-1";
+const HAS_TMUX = tmuxCanCreateSession({ socketPrefix: SOCK });
 
 let dir: string;
 let prevHome: string | undefined;
@@ -62,6 +44,11 @@ function killAll(): void {
 function seedReadyMarker(socket: string, sess: string): void {
   spawnSync("tmux", ["-L", socket, "load-buffer", "-"], { input: "auto mode on\n", encoding: "utf8" });
   spawnSync("tmux", ["-L", socket, "paste-buffer", "-p", "-t", `${sess}:`], { encoding: "utf8" });
+}
+
+function capturePane(socket: string, sess: string): string {
+  const r = spawnSync("tmux", ["-L", socket, "capture-pane", "-p", "-t", `${sess}:`], { encoding: "utf8" });
+  return r.stdout ?? "";
 }
 
 function sleep(ms: number): Promise<void> {
@@ -88,6 +75,7 @@ function pollUntil<T>(
 }
 
 beforeAll(async () => {
+  if (!HAS_TMUX) return;
   killAll();
   dir = mkdtempSync(join(tmpdir(), "ac-itrgp-"));
   prevHome = process.env.HOME;
@@ -112,6 +100,7 @@ beforeAll(async () => {
 });
 
 afterAll(() => {
+  if (!HAS_TMUX) return;
   killAll();
   rmSync(dir, { recursive: true, force: true });
   if (prevHome !== undefined) process.env.HOME = prevHome;
@@ -135,7 +124,7 @@ function run(args: string[], extraEnv: Record<string, string> = {}) {
   return { code: r.status ?? 1, stdout: r.stdout, stderr: r.stderr };
 }
 
-describe.skipIf(spawnSync("tmux", ["-V"], { stdio: "ignore" }).status !== 0)(
+describe.skipIf(!HAS_TMUX)(
   "recursion guard — paste-buffer transport",
   () => {
     test("source-side guard fires before paste-buffer route resolution (depth at limit)", () => {
@@ -158,70 +147,11 @@ describe.skipIf(spawnSync("tmux", ["-V"], { stdio: "ignore" }).status !== 0)(
     test(
       "source-side guard does not trip below limit and the paste does fire",
       () => {
-        // Sanity check the inverse: AGENT_COMMS_DEPTH=2 (one below the
-        // default limit of 3) should pass the check and let the paste-buffer
-        // round-trip work normally. Without this, the previous test could
-        // pass for the wrong reason (e.g. the route itself were broken).
-        //
-        // Per-test timeout: the default 5s bun:test timeout is tight against
-        // the tmux transport's 3s stable-detection window plus polling
-        // overhead. 30s gives comfortable headroom on slow CI runners; the
-        // poll-deadline below retries the round-trip a few times if pane
-        // state hasn't stabilized.
+        const sentinel = "depth-2-roundtrip";
         const probe = pollUntil(
           () => {
-            const result = run(
-              ["send", "--name", SESS, "--message", "depth-2-roundtrip", "--format", "json", "--timeout", "10"],
-              { AGENT_COMMS_DEPTH: "2" },
-            );
-            if (result.code !== 0) return null;
-            try {
-              const parsed = JSON.parse(result.stdout);
-              if (parsed.status === "ok" && parsed.result?.text?.includes("depth-2-roundtrip")) {
-                return result;
-              }
-              return null;
-            } catch {
-              return null;
-            }
-          },
-          { intervalMs: 500, deadlineMs: 25_000 },
-        );
-        expect(probe).not.toBeNull();
-        expect(probe!.code).toBe(0);
-        const d = JSON.parse(probe!.stdout);
-        expect(d.status).toBe("ok");
-        expect(d.result.text).toContain("depth-2-roundtrip");
-      },
-      30_000,
-    );
-
-    test(
-      "depth counter does NOT propagate through paste content (documented limitation)",
-      () => {
-        // The interesting failure mode that motivates this whole test file.
-        //
-        // Scenario in production: agent A (running in tmux session 'foo')
-        // calls `agent-comms send --name bar --message X`. agent B in 'bar'
-        // replies by issuing `agent-comms send --name foo --message Y`.
-        // That reply is a brand-new process; its env is whatever B's REPL
-        // had at startup, which has nothing to do with A's
-        // AGENT_COMMS_DEPTH.
-        //
-        // Concretely: pin that the message bytes pasted into the destination
-        // pane are exactly the user's message — no AGENT_COMMS_DEPTH=N
-        // prelude, no magic header, nothing the destination agent could
-        // recover the source-side depth from. (If a future fix adds such a
-        // prelude, this test should be updated alongside the propagation
-        // implementation.)
-        //
-        // Implementation: send with AGENT_COMMS_DEPTH=2 (passes the source
-        // guard) and read back what landed in the cat pane via the response
-        // text — which echoes the pasted bytes verbatim because cat's role
-        // is to print stdin to the pane.
-        const sentinel = "RGP_DEPTH_PROPAGATION_PROBE";
-        const probe = pollUntil(
-          () => {
+            seedReadyMarker(SOCK, SESS);
+            Bun.sleepSync(100);
             const result = run(
               ["send", "--name", SESS, "--message", sentinel, "--format", "json", "--timeout", "10"],
               { AGENT_COMMS_DEPTH: "2" },
@@ -229,7 +159,8 @@ describe.skipIf(spawnSync("tmux", ["-V"], { stdio: "ignore" }).status !== 0)(
             if (result.code !== 0) return null;
             try {
               const parsed = JSON.parse(result.stdout);
-              if (parsed.status === "ok" && parsed.result?.text?.includes(sentinel)) {
+              const pane = capturePane(SOCK, SESS);
+              if (parsed.status === "ok" && pane.includes(sentinel)) {
                 return result;
               }
               return null;
@@ -243,25 +174,59 @@ describe.skipIf(spawnSync("tmux", ["-V"], { stdio: "ignore" }).status !== 0)(
         expect(probe!.code).toBe(0);
         const d = JSON.parse(probe!.stdout);
         expect(d.status).toBe("ok");
+        expect(capturePane(SOCK, SESS)).toContain(sentinel);
+      },
+      30_000,
+    );
 
-        // The response captures the pane content after the paste. With
-        // cat-as-stand-in, the pane shows exactly the bytes that arrived at
-        // the destination's stdin. If depth ever rides along, it would
-        // appear here.
-        const pasted: string = d.result.text;
+    test(
+      "paste content carries recursion depth metadata and preserves the user message",
+      () => {
+        const sentinel = "RGP_DEPTH_PROPAGATION_PROBE";
+        const probe = pollUntil(
+          () => {
+            seedReadyMarker(SOCK, SESS);
+            Bun.sleepSync(100);
+            const result = run(
+              ["send", "--name", SESS, "--message", sentinel, "--format", "json", "--timeout", "10"],
+              { AGENT_COMMS_DEPTH: "2" },
+            );
+            if (result.code !== 0) return null;
+            try {
+              const parsed = JSON.parse(result.stdout);
+              const pane = capturePane(SOCK, SESS);
+              if (
+                parsed.status === "ok" &&
+                pane.includes(sentinel) &&
+                pane.includes(PASTE_PROTOCOL_SENTINEL) &&
+                pane.includes(`${DEPTH_ENV}=3`)
+              ) {
+                return { result, pane };
+              }
+              return null;
+            } catch {
+              return null;
+            }
+          },
+          { intervalMs: 500, deadlineMs: 25_000 },
+        );
+        expect(probe).not.toBeNull();
+        expect(probe!.result.code).toBe(0);
+        const d = JSON.parse(probe!.result.stdout);
+        expect(d.status).toBe("ok");
+
+        const pasted = probe!.pane;
+        expect(pasted).toContain(PASTE_PROTOCOL_SENTINEL);
+        expect(pasted).toContain(`${DEPTH_ENV}=3`);
+        expect(pasted).toContain("set/export AGENT_COMMS_DEPTH=3");
         expect(pasted).toContain(sentinel);
-        expect(pasted).not.toContain("AGENT_COMMS_DEPTH");
-        expect(pasted).not.toContain("agent-comms-depth");
-        expect(pasted).not.toContain("__depth__");
+        expect(pasted.indexOf(PASTE_PROTOCOL_SENTINEL)).toBeLessThan(pasted.indexOf(sentinel));
 
-        // Also assert nothing that LOOKS like a depth-prelude prefix snuck in.
-        // Common-shape prefixes the future fix might use:
-        //   "[agent-comms depth=2]\n<msg>"
-        //   "<!--agent-comms-depth:2-->\n<msg>"
-        //   "{depth:2}\n<msg>"
-        // None should be present today. If any of these starts appearing,
-        // the propagation fix has shipped — update the assertion accordingly.
-        expect(/depth\s*[=:]\s*\d+/i.test(pasted.split(sentinel)[0] ?? "")).toBe(false);
+        // The cat stand-in proves the bytes landed in the pane above. The
+        // normalized response should still not leak the protocol prelude.
+        const responseText = String(d.result.text ?? "");
+        expect(responseText).not.toContain(PASTE_PROTOCOL_SENTINEL);
+        expect(responseText).not.toContain(`${DEPTH_ENV}=3`);
       },
       30_000,
     );

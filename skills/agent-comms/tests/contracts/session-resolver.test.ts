@@ -80,6 +80,20 @@ test("node pane with codex banner routes via tmux-paste (codex)", () => {
   if (r.route === "tmux-paste") expect(r.adapter.name).toBe("codex");
 });
 
+test("python pane with Hermes banner routes via tmux-paste (hermes)", () => {
+  const r = resolveTarget("hermes-task", { agent: undefined }, deps({
+    lookupTomoji: () => ({
+      name: "hermes-task", repo: "/r", task: "t", host: "h",
+      created_at: "x", cmd: "hermes", tmux_session_id: "$3",
+    }),
+    hasTmuxSession: () => true,
+    paneCommand: () => "python3.11",
+    paneSample: () => "Welcome to Hermes Agent!\n ⚕ gpt-5.5 │ ctx -- │ [░░░░░░░░░░] -- │ 0s │ ⏲ 0s\n❯",
+  }));
+  expect(r.route).toBe("tmux-paste");
+  if (r.route === "tmux-paste") expect(r.adapter.name).toBe("hermes");
+});
+
 test("returns ephemeral when --agent given and nothing matches", () => {
   const r = resolveTarget("nope", { agent: "claude" }, deps());
   expect(r.route).toBe("ephemeral");

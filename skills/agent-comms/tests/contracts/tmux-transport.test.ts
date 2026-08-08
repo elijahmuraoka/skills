@@ -1,11 +1,15 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
+import { tmuxCanCreateSession } from "../helpers/tmux-capability.ts";
 import { runViaTmux } from "../../src/transports/tmux.ts";
-import { tmuxAvailable } from "../../src/tmux.ts";
+import { capturePane } from "../../src/tmux.ts";
 import { claudeAdapter } from "../../src/agents/claude.ts";
+import { DEPTH_ENV } from "../../src/depth.ts";
+import { PASTE_PROTOCOL_SENTINEL } from "../../src/transports/paste-protocol.ts";
 
 const SOCK = "agent-comms-test-tmux";
 const SESS = "ac-tmux-1";
+const HAS_TMUX = tmuxCanCreateSession({ socketPrefix: SOCK });
 
 function killAll(): void {
   spawnSync("tmux", ["-L", SOCK, "kill-server"], { stdio: "ignore" });
@@ -26,6 +30,7 @@ function sleep(ms: number): Promise<void> {
 }
 
 beforeAll(async () => {
+  if (!HAS_TMUX) return;
   killAll();
   // Spawn `cat` so anything we paste is echoed back verbatim.
   spawnSync("tmux", ["-L", SOCK, "new-session", "-d", "-s", SESS, "cat"], { stdio: "ignore" });
@@ -35,21 +40,36 @@ beforeAll(async () => {
   await sleep(200);
 });
 
-afterAll(() => { killAll(); });
+afterAll(() => { if (HAS_TMUX) killAll(); });
 
-describe.skipIf(!tmuxAvailable())("tmux paste/capture transport", () => {
-  test("paste 'hello world' against a cat pane, capture the echo", async () => {
-    const r = await runViaTmux({
-      tmuxName: SESS,
-      message: "hello world",
-      timeoutMs: 5000,
-      adapter: claudeAdapter,
-      stableMs: 500,
-      pollMs: 100,
-      socket: SOCK,
-    });
-    expect(r.error).toBeNull();
-    expect(r.text).toContain("hello world");
+describe.skipIf(!HAS_TMUX)("tmux paste/capture transport", () => {
+  test("pastes protocol-wrapped message against a cat pane without returning prelude as response", async () => {
+    const prev = process.env[DEPTH_ENV];
+    process.env[DEPTH_ENV] = "2";
+    let r: Awaited<ReturnType<typeof runViaTmux>> | null = null;
+    try {
+      r = await runViaTmux({
+        tmuxName: SESS,
+        message: "hello world",
+        timeoutMs: 5000,
+        adapter: claudeAdapter,
+        stableMs: 500,
+        pollMs: 100,
+        socket: SOCK,
+      });
+    } finally {
+      if (prev === undefined) delete process.env[DEPTH_ENV];
+      else process.env[DEPTH_ENV] = prev;
+    }
+
+    expect(r).not.toBeNull();
+    expect(r!.error).toBeNull();
+    expect(r!.text ?? "").not.toContain(PASTE_PROTOCOL_SENTINEL);
+    expect(r!.text ?? "").not.toContain(`${DEPTH_ENV}=3`);
+    const pane = capturePane(SESS, { socket: SOCK });
+    expect(pane).toContain(PASTE_PROTOCOL_SENTINEL);
+    expect(pane).toContain(`${DEPTH_ENV}=3`);
+    expect(pane).toContain("hello world");
   });
 
   test("missing session returns TMUX_NOT_AVAILABLE error", async () => {

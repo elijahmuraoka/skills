@@ -1,0 +1,7 @@
+Welcome to Hermes Agent! Type your message or /help for commands.
+Tip: mixture_of_agents routes hard problems through 4 frontier LLMs collaboratively.
+
+ ⚕ gpt-5.5 │ ctx -- │ [░░░░░░░░░░] -- │ 0s │ ⏲ 0s
+────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────

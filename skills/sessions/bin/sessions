@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -e
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+command -v bun >/dev/null 2>&1 || {
+  echo "Error: bun not found on PATH. Install: https://bun.sh" >&2
+  exit 127
+}
+exec bun "$DIR/scripts/cli.ts" "$@"

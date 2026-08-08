@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, existsSync } from "fs";
+import { mkdtempSync, rmSync, existsSync, readFileSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 
@@ -25,8 +25,39 @@ afterAll(() => {
 test("loadRegistry copies template on first use", () => {
   const reg = loadRegistry();
   expect(reg.version).toBe(1);
-  expect(Object.keys(reg.agents)).toEqual(["openclaw", "claude", "codex", "cursor"]);
+  expect(Object.keys(reg.agents)).toEqual(["openclaw", "claude", "codex", "hermes", "cursor"]);
   expect(existsSync(REG_PATH)).toBe(true);
+});
+
+test("loadRegistry merges newly added template agents into existing registries", () => {
+  writeFileSync(REG_PATH, [
+    "version: 1",
+    "defaults:",
+    "  timeout_s: 120",
+    "agents:",
+    "  claude:",
+    "    display_name: Existing Claude",
+    "    transport: cli",
+    "    command: claude",
+    "    args: []",
+    "    input_mode: positional",
+    "    response_format: json",
+    "    response_parser: claude",
+    "  codex:",
+    "    display_name: Existing Codex",
+    "    transport: cli",
+    "    command: codex",
+    "    args: []",
+    "    input_mode: stdin",
+    "    response_format: jsonl",
+    "    response_parser: codex",
+    "",
+  ].join("\n"));
+
+  const reg = loadRegistry();
+  expect(reg.agents.claude.display_name).toBe("Existing Claude");
+  expect(reg.agents.hermes.command).toBe("hermes");
+  expect(readFileSync(REG_PATH, "utf8")).toContain("hermes:");
 });
 
 test("writeRegistry persists changes", async () => {

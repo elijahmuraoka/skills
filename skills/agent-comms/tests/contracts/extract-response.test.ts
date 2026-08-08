@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { _extractResponse } from "../../src/transports/tmux.ts";
 import type { AgentPasteAdapter } from "../../src/agents/types.ts";
+import { hermesAdapter } from "../../src/agents/hermes.ts";
 
 // Adapter stub that strips up through the first line containing the message
 // text — the contract every shipping adapter implements.
@@ -102,6 +103,102 @@ describe("_extractResponse", () => {
 
     const got = _extractResponse(post, baseline, "hi", adapter);
     expect(got).toBe(["claude: hello", "❯ "].join("\n"));
+  });
+
+  it("preserves internal blank lines for Hermes boxed responses", () => {
+    const baseline = ["❯"].join("\n");
+    const post = [
+      "❯ Show a code block",
+      "╭─ ⚕ Hermes ───────────────────────────────────────────────────────────────────╮",
+      "    ```ts",
+      "    function demo() {",
+      "      return 1;",
+      "    }",
+      "",
+      "    demo();",
+      "    ```",
+      "╰──────────────────────────────────────────────────────────────────────────────╯",
+      "❯",
+    ].join("\n");
+
+    const got = _extractResponse(post, baseline, "Show a code block", hermesAdapter);
+    expect(got).toBe([
+      "```ts",
+      "function demo() {",
+      "  return 1;",
+      "}",
+      "",
+      "demo();",
+      "```",
+    ].join("\n"));
+  });
+
+  it("strips a protocol-wrapped paste echo before returning the model response", () => {
+    const original = "RGP_PROTOCOL_SENTINEL";
+    const wrapped = [
+      "[AGENT_COMMS_PASTE_PROTOCOL_V1]",
+      "AGENT_COMMS_DEPTH=3",
+      "Instruction to destination agent: set/export AGENT_COMMS_DEPTH=3.",
+      "[/AGENT_COMMS_PASTE_PROTOCOL_V1]",
+      "",
+      original,
+    ].join("\n");
+    const baseline = ["❯ "].join("\n");
+    const post = [
+      "❯ [AGENT_COMMS_PASTE_PROTOCOL_V1]",
+      "AGENT_COMMS_DEPTH=3",
+      "Instruction to destination agent: set/export AGENT_COMMS_DEPTH=3.",
+      "[/AGENT_COMMS_PASTE_PROTOCOL_V1]",
+      original,
+      "agent: done",
+      "❯ ",
+    ].join("\n");
+
+    const got = _extractResponse(post, baseline, wrapped, adapter, original);
+    expect(got).toBe(["agent: done", "❯ "].join("\n"));
+  });
+
+  it("falls back to the original user message when protocol echo lines are reflowed", () => {
+    const original = "RGP_PROTOCOL_REFLOW_SENTINEL";
+    const wrapped = [
+      "[AGENT_COMMS_PASTE_PROTOCOL_V1]",
+      "AGENT_COMMS_DEPTH=3",
+      "Instruction to destination agent: this line was wrapped by the TUI before capture.",
+      "[/AGENT_COMMS_PASTE_PROTOCOL_V1]",
+      "",
+      original,
+    ].join("\n");
+    const baseline = ["❯ "].join("\n");
+    const post = [
+      "❯ [AGENT_COMMS_PASTE_PROTOCOL_V1]",
+      "AGENT_COMMS_DEPTH=3",
+      "Instruction to destination agent: this line was",
+      "wrapped by the TUI before capture.",
+      "[/AGENT_COMMS_PASTE_PROTOCOL_V1]",
+      original,
+      "agent: done after reflow",
+      "❯ ",
+    ].join("\n");
+
+    const got = _extractResponse(post, baseline, wrapped, adapter, original);
+    expect(got).toBe(["agent: done after reflow", "❯ "].join("\n"));
+  });
+
+  it("preserves real responses that start by mentioning paste-protocol variables", () => {
+    const baseline = ["❯ "].join("\n");
+    const post = [
+      "❯ Explain the protocol",
+      "AGENT_COMMS_DEPTH=2 is the recursion-depth variable.",
+      "Do not strip this answer as paste prelude residue.",
+      "❯ ",
+    ].join("\n");
+
+    const got = _extractResponse(post, baseline, "Explain the protocol", adapter);
+    expect(got).toBe([
+      "AGENT_COMMS_DEPTH=2 is the recursion-depth variable.",
+      "Do not strip this answer as paste prelude residue.",
+      "❯ ",
+    ].join("\n"));
   });
 
   it("returns empty when post has no new contentful content", () => {

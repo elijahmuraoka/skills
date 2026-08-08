@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Login-time restore for the tmux agent-session fleet.
+
+  Install (opt-in — the toolkit does NOT install this for you):
+
+      mkdir -p ~/Library/LaunchAgents ~/Library/Logs
+      # Point TEMPLATE at wherever this skill lives. Installed copy:
+      TEMPLATE=~/.claude/skills/sessions/templates/com.tomoji.sessions.resurrect.plist
+      # ...or, from a repo checkout root:
+      # TEMPLATE=skills/sessions/templates/com.tomoji.sessions.resurrect.plist
+      sed "s|__HOME__|$HOME|g" "$TEMPLATE" \
+        > ~/Library/LaunchAgents/com.tomoji.sessions.resurrect.plist
+      launchctl bootstrap gui/$(id -u) \
+        ~/Library/LaunchAgents/com.tomoji.sessions.resurrect.plist
+
+  Do NOT run the sed with a bare relative path from the installed skill dir:
+  sed exits 1 while the redirect still creates a 0-byte plist that launchd
+  silently fails on.
+
+  Uninstall:
+
+      launchctl bootout gui/$(id -u)/com.tomoji.sessions.resurrect
+
+  Notes
+  -----
+  * `__HOME__` is the only placeholder; the `sed` above fills it in. Do not
+    hand-edit the log paths — a literal `__HOME__` left in place makes launchd
+    fail to open them and the job dies silently.
+  * This is a `gui/` LaunchAgent, so it runs at **login**, not at boot. On a
+    headless Mac mini that means it fires when the console user's session
+    starts — after a FileVault unlock or an auto-login. There is no reliable
+    way to start user-owned tmux sessions before a user session exists.
+  * `bootstrap` also triggers `RunAtLoad` immediately, so installing this while
+    the fleet is already running will start a resurrect ~20s later. It only
+    recreates sessions the registry lists as dead, so that is normally a no-op,
+    but install it when you are ready for that.
+  * RunAtLoad only, NO KeepAlive. This is a one-shot restore, not a daemon —
+    KeepAlive would relaunch it in a loop after it exits.
+  * `--resume-mode summary` answers Claude Code's resume prompt so the fleet
+    comes back usable instead of parked. Summary keeps the full transcript on
+    disk; only the initial context differs. Use `full` to replay entire
+    conversations (expensive), or `ask` to leave the prompt for a human.
+  * `tomoji` is resolved from the login shell's PATH, so this works whatever
+    the install prefix (Homebrew on Apple silicon or Intel, ~/.local/bin, bun
+    link). If the job exits 127, PATH is not set up in a non-interactive login
+    shell — replace `tomoji` with an absolute path.
+  * Logs go to ~/Library/Logs, not /tmp: launchd opens these paths following
+    symlinks, and a predictable world-writable /tmp name is an append primitive
+    for any other local user.
+  * A fleet on a named tmux socket needs `--socket <name>` added below.
+  * The short delay lets the tmux server and login environment settle.
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.tomoji.sessions.resurrect</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/zsh</string>
+        <string>-lc</string>
+        <string>sleep 20; exec tomoji sessions resurrect --resume-mode summary</string>
+    </array>
+
+    <key>RunAtLoad</key>
+    <true/>
+
+    <key>StandardOutPath</key>
+    <string>__HOME__/Library/Logs/com.tomoji.sessions.resurrect.log</string>
+
+    <key>StandardErrorPath</key>
+    <string>__HOME__/Library/Logs/com.tomoji.sessions.resurrect.err</string>
+
+    <key>ProcessType</key>
+    <string>Background</string>
+</dict>
+</plist>

@@ -133,11 +133,42 @@ export interface WaitForReadyOpts {
   timeoutMs: number;
   pollMs?: number;
   socket?: string;
+  lines?: number;
   /**
    * Test seam — overrides the real capturePane call for unit tests.
    * Production callers leave this undefined.
    */
-  _capture?: (name: string, opts: { socket?: string }) => string;
+  _capture?: (name: string, opts: { socket?: string; lines?: number }) => string;
+}
+
+function isTrailingReadyChrome(line: string): boolean {
+  const trimmed = line.trim();
+  if (!trimmed) return true;
+  if (/^[─╭╰│╮╯]+$/.test(trimmed)) return true;
+  if (/^[❯›~]$/.test(trimmed)) return true;
+  return false;
+}
+
+function markerAtReadyTail(output: string, marker: RegExp, maxLines = 8): boolean {
+  const tail = output
+    .split("\n")
+    .filter((line) => line.trim().length > 0)
+    .slice(-maxLines)
+    .join("\n");
+  const flags = marker.flags.includes("g") ? marker.flags : `${marker.flags}g`;
+  const globalMarker = new RegExp(marker.source, flags);
+  let match: RegExpExecArray | null = null;
+  for (let current = globalMarker.exec(tail); current; current = globalMarker.exec(tail)) {
+    match = current;
+    if (current[0].length === 0) globalMarker.lastIndex += 1;
+  }
+  if (!match) return false;
+
+  const afterMarker = tail.slice(match.index + match[0].length);
+  return afterMarker
+    .split("\n")
+    .filter((line) => line.trim().length > 0)
+    .every(isTrailingReadyChrome);
 }
 
 /**
@@ -157,8 +188,8 @@ export async function waitForReady(
   const capture = opts._capture ?? capturePane;
   const start = Date.now();
   while (Date.now() - start < opts.timeoutMs) {
-    const out = capture(name, { socket: opts.socket });
-    if (marker.test(out)) return true;
+    const out = capture(name, { socket: opts.socket, lines: opts.lines ?? 80 });
+    if (markerAtReadyTail(out, marker)) return true;
     await new Promise((r) => setTimeout(r, pollMs));
   }
   return false;

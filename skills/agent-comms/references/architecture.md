@@ -13,7 +13,7 @@ skills/agent-comms/
   src/
     cli.ts                         ← Commander dispatcher for 16 verbs
     primitives/                    ← 14 files, one per verb
-    parsers/                       ← 4 files, one per agent (openclaw/claude/codex/cursor)
+    parsers/                       ← 5 files, one per agent (openclaw/claude/codex/hermes/cursor)
     transports/cli.ts              ← subprocess invocation, timeout, parser dispatch
     transports/mcp.ts              ← stub (returns MCP_UNAVAILABLE → CLI fallback)
     formatters/                    ← json.ts (default) + text.ts (TTY)
